@@ -164,7 +164,9 @@ export function WishlistPriceCounter({
   const status = buildWishlistCounterStatus(total, pending, refreshing, labels);
   const { discountTotalCents, hasDiscount, items } = status;
 
-  const statusSpinner = status.isWorking ? <Spinner /> : null;
+  // The inline spinner is only shown when there is nothing to buy yet; with
+  // priced items the refresh indicator lives inside the modal instead.
+  const statusSpinner = status.isWorking && items.length === 0 ? <Spinner /> : null;
 
   const statusContent = (
     <span className="inline-flex items-center gap-1" aria-live="polite">
@@ -216,29 +218,14 @@ export function WishlistPriceCounter({
       <button
         type="button"
         onClick={() => {
-          setDiscountsOpen(true);
           void loadTotal({ force: true });
         }}
         title={`${labels.label}: ${status.value}`}
         aria-label={`${labels.label}: ${status.value}`}
-        aria-haspopup="dialog"
         className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-xs whitespace-nowrap hover:bg-zinc-200 dark:hover:bg-zinc-800"
       >
         {statusContent}
       </button>
-      {discountsOpen ? (
-        <WishlistDiscountsModal
-          lang={lang}
-          items={items}
-          totalSavingsCents={discountTotalCents ?? 0}
-          currency={total?.currency}
-          refreshing={refreshing}
-          refreshingLabel={labels.refreshing}
-          refreshFailed={refreshFailed}
-          refreshFailedLabel={labels.refreshFailed}
-          onClose={() => setDiscountsOpen(false)}
-        />
-      ) : null}
     </span>
   );
 }

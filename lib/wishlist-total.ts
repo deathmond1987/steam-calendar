@@ -640,7 +640,42 @@ export function isWishlistBuyableCandidate(candidate: WishlistPriceCandidate): b
   return candidate.sources.includes("wishlist") && !candidate.sources.includes("library");
 }
 
+export interface WishlistUnreleasedSignals {
+  /** Appids whose Steam appdetails are explicitly flagged `coming_soon`. */
+  comingSoonAppids: ReadonlySet<number>;
+  /** "Today" as YYYY-MM-DD in the release time zone. */
+  today: string;
+}
 
+/**
+ * A candidate counts as "guaranteed unreleased" when Steam flags it
+ * coming_soon or its only date evidence points into the future (a future
+ * exact date or a year beyond the current one). Unknown or past dates count
+ * as released, so missing prices stay a data-problem signal (no_prices).
+ */
+export function isWishlistCandidateUnreleased(
+  candidate: WishlistPriceCandidate,
+  signals: WishlistUnreleasedSignals
+): boolean {
+  const appid = parseAppid(candidate.appid);
+  if (appid !== undefined && signals.comingSoonAppids.has(appid)) return true;
+
+  if (candidate.releaseDate) return candidate.releaseDate >= signals.today;
+
+  return (
+    candidate.dateSource === "steamYear" &&
+    typeof candidate.releaseYear === "number" &&
+    candidate.releaseYear > Number(signals.today.slice(0, 4))
+  );
+}
+
+export function wishlistCandidatesAllUnreleased(
+  candidates: WishlistPriceCandidate[],
+  signals: WishlistUnreleasedSignals
+): boolean {
+  if (candidates.length === 0) return false;
+  return candidates.every((candidate) => isWishlistCandidateUnreleased(candidate, signals));
+}
 
 export function computeWishlistPriceTotal(
   candidates: WishlistPriceCandidate[],

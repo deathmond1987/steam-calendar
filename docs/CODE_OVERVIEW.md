@@ -429,8 +429,8 @@ Client component header wishlist total counter.
 - Показывает label и formatted total из `initialTotal` или fetch `/api/wishlist-total?k=...`.
 - `requestKey` включает pathname и `refreshKey` (`storeCc`), чтобы обновлять counter при смене country settings.
 - Merge логика сохраняет уже известное ready total, если incoming response не ready.
-- Если есть items/discounts, counter рендерится как button и открывает `WishlistDiscountsModal`.
-- Если items нет, показывает readonly span `label: value`.
+- Если есть items/discounts, counter рендерится как button (`aria-haspopup="dialog"`) и открывает `WishlistDiscountsModal`; инлайн-спиннер при этом не показывается — индикация refresh живёт в заголовке модалки.
+- Если items нет (нечего покупать), counter всё равно button: клик запускает только force-refresh без модалки; инлайн-спиннер рядом со значением показывается (`status.isWorking && items.length === 0`).
 
 ### `components/ModalShell.tsx`
 Client shared modal shell used by the wishlist counter modal, account stats and early-access blacklist modals (subscription uses its own `CalendarSubscriptionPopover`).
@@ -881,7 +881,7 @@ Client component game card/modal renderer.
 
 ### `lib/wishlist-total.ts`
 - Доменные утилиты формирования карточных полей и расчёта суммы вишлиста.
-- Экспортирует `computeWishlistPriceTotal`, `wishlistCandidatesFromCacheResult`, `wishlistItemEntriesFromCandidates`, `mergeWishlistCardFields`, `discountPercentOf`, `filterWishlistPriceCandidatesByCurrentWishlist`, `isWishlistBuyableCandidate`.
+- Экспортирует `computeWishlistPriceTotal`, `wishlistCandidatesFromCacheResult`, `wishlistItemEntriesFromCandidates`, `mergeWishlistCardFields`, `discountPercentOf`, `filterWishlistPriceCandidatesByCurrentWishlist`, `isWishlistBuyableCandidate`, `isWishlistCandidateUnreleased`/`wishlistCandidatesAllUnreleased`.
 - Учитывает только `wishlist`-источники и не смешивает валюты; `library + wishlist` считается owned и исключается из итога (`isWishlistBuyableCandidate` — общий предикат для расчёта суммы и списка items).
 - `computeWishlistPriceTotal` возвращает `undefined`, если ни у одного кандидата нет пригодной цены (нет `price_overview`/`currency` или цена из другого региона) — это «цен нет», а не «ноль».
 
@@ -890,7 +890,7 @@ Client component game card/modal renderer.
 - Экспортирует `getWishlistTotalForSession(session, { refresh?, force?, tz? })`.
 - Без steamId возвращает `ready:false, reason:"signed_out"`; при ошибке — `reason:"error"`.
 - Owned-кэш перечитывается из Steam только при `force: true` (иначе — из кэша).
-- Если сумма не посчитана: когда нечего покупать (пусто или всё выкуплено) — честный `ready:true, totalCents:0`; иначе `no_prices` (данные уже актуальны: был refresh или свежий кэш) и `not_cached` (данные устарели/отсутствуют — клиентский polling продолжится).
+- Если сумма не посчитана: когда нечего покупать (пусто, всё выкуплено, либо при актуальных данных все buyable-кандидаты гарантированно не вышли — `coming_soon` у appdetails или единственная дата в будущем: `wishlistCandidatesAllUnreleased`) — честный `ready:true, totalCents:0`; иначе `no_prices` (данные уже актуальны: был refresh или свежий кэш) и `not_cached` (данные устарели/отсутствуют — клиентский polling продолжится).
 
 ## Tests and helper test files
 

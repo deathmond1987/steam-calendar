@@ -159,6 +159,74 @@ test("a soft expired wishlist still serves its prices and refreshes in the backg
   });
 });
 
+test("a fresh priceless wishlist of unreleased games is an honest zero, not no_prices", async () => {
+  await withIsolatedCache(() => new Response("not mocked", { status: 404 }), async (libs) => {
+    const steamId = "10000000000000007";
+    const storeCc = "DE";
+    await seedWishlist(libs, steamId, storeCc, {
+      items: [{ appid: 700, title: "Unreleased Game" }],
+      private: false,
+      totalKnown: 1,
+      details: [
+        {
+          appid: 700,
+          details: {
+            name: "Unreleased Game",
+            release_date: { date: "2027", coming_soon: true },
+          },
+        },
+      ],
+      status: "complete",
+    });
+
+    const result = await libs.wishlistTotalCache.getWishlistTotalForSession(
+      { steamId, storeCc },
+      { refresh: false }
+    );
+
+    assert.equal(result.ready, true);
+    assert.equal(result.totalCents, 0);
+    assert.equal(result.count, 0);
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(libs.calls, []);
+  });
+});
+
+test("a mix of unreleased and dateless priceless games still reports no_prices", async () => {
+  await withIsolatedCache(() => new Response("not mocked", { status: 404 }), async (libs) => {
+    const steamId = "10000000000000008";
+    const storeCc = "DE";
+    await seedWishlist(libs, steamId, storeCc, {
+      items: [
+        { appid: 701, title: "Unreleased Game" },
+        { appid: 702, title: "Mystery Game" },
+      ],
+      private: false,
+      totalKnown: 2,
+      details: [
+        {
+          appid: 701,
+          details: {
+            name: "Unreleased Game",
+            release_date: { date: "2027-06-01", coming_soon: true },
+          },
+        },
+        { appid: 702, details: { name: "Mystery Game" } },
+      ],
+      status: "complete",
+    });
+
+    const result = await libs.wishlistTotalCache.getWishlistTotalForSession(
+      { steamId, storeCc },
+      { refresh: false }
+    );
+
+    assert.equal(result.ready, false);
+    assert.equal(result.reason, "no_prices");
+    assert.equal(result.totalCents, undefined);
+  });
+});
+
 test("an all-owned wishlist stays an honest zero instead of an error", async () => {
   await withIsolatedCache(() => new Response("not mocked", { status: 404 }), async (libs) => {
     const steamId = "10000000000000006";

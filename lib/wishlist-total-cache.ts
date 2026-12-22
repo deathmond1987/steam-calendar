@@ -22,6 +22,7 @@ import {
   wishlistAppIdSetFromCacheResult,
   wishlistCandidatesFromCacheResult,
   wishlistCardFieldsFromUpcomingGame,
+  wishlistCandidatesAllUnreleased,
   wishlistItemEntriesFromCandidates,
   withWishlistCardFields,
   type OwnedAppIdEntryLike,
@@ -234,6 +235,30 @@ export async function getWishlistTotalForSession(
     if (buyable.length === 0) return emptyTotal(items);
 
     const pricesCurrent = refresh || wishlistFresh;
+
+    if (pricesCurrent) {
+      // Every buyable candidate is provably unreleased (Steam says so via
+      // coming_soon, or only future dates are known): there is nothing to
+      // buy yet, which is an honest zero, not a missing-data failure.
+      const comingSoonAppids = new Set<number>();
+      for (const entry of wishlist?.details ?? []) {
+        if (entry?.details?.release_date?.coming_soon === true) comingSoonAppids.add(entry.appid);
+      }
+      const unreleased = wishlistCandidatesAllUnreleased(buyable, {
+        comingSoonAppids,
+        today: todayISO(options.tz),
+      });
+      if (unreleased) {
+        logDebug("wishlistTotal.unreleased_only", {
+          steamId,
+          storeCc: normalizedStoreCc,
+          buyable: buyable.length,
+          comingSoon: comingSoonAppids.size,
+        });
+        return emptyTotal(items);
+      }
+    }
+
     logDebug("wishlistTotal.no_prices", {
       steamId,
       storeCc: normalizedStoreCc,

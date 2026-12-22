@@ -48,16 +48,27 @@ test("opening the wishlist modal refreshes prices in the background", () => {
   );
 });
 
-test("the unavailable counter text stays clickable and retries the forced refresh", () => {
-  const clickHandlers =
+test("the nothing-to-buy counter text stays clickable and retries the forced refresh without a modal", () => {
+  const modalHandlers =
     counterSource.match(/setDiscountsOpen\(true\);\s*void loadTotal\(\{ force: true \}\);/g) ?? [];
   assert.equal(
-    clickHandlers.length,
+    modalHandlers.length,
+    1,
+    "only the priced counter state opens the modal, on top of a force refresh"
+  );
+  const forceRefreshHandlers = counterSource.match(/void loadTotal\(\{ force: true \}\);/g) ?? [];
+  assert.equal(
+    forceRefreshHandlers.length,
     2,
-    "both the priced and the unavailable counter states must open the modal with a force refresh"
+    "both counter states must retry the forced refresh on click"
+  );
+  assert.match(
+    counterSource,
+    /status\.isWorking && items\.length === 0 \? <Spinner \/> : null/,
+    "the inline spinner shows only while there is nothing to buy; the modal carries it otherwise"
   );
   const dialogTriggers = counterSource.match(/aria-haspopup="dialog"/g) ?? [];
-  assert.equal(dialogTriggers.length, 2);
+  assert.equal(dialogTriggers.length, 1, "only the modal-opening button advertises a dialog");
   const buttons = counterSource.match(/<button/g) ?? [];
   assert.equal(buttons.length, 2, "the counter renders exactly one clickable button per state");
   assert.ok(

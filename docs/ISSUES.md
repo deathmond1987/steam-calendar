@@ -1508,3 +1508,35 @@ wishlist-кандидатов нет вовсе. `computeWishlistPriceTotal` →
 - C) Отдавать `ready:true, totalCents:0` всегда (маскирует отсутствие цен).
 
 Рекомендация: A (реализовано).
+
+### N-26 ✅ — [LOW] «Все игры вишлиста ещё не вышли» деградирует в «Wishlist total unavailable» / «Refresh failed»
+
+> Находка из пользовательского репорта (прод, 22.12.2026): 40 игр в вишлисте, ни одна не куплена и ни
+> одна не вышла (у всех appdetails `coming_soon: true`, цены нет). Force-refresh работал идеально
+> (логи: `wishlist.total items:40 status:complete`, `steam.getAppDetails.done missing:0`), но
+> заканчивался `wishlistTotal.no_prices {buyable:40, pricesCurrent:true}` → терминальный `no_prices`:
+> кнопка «unavailable», попап «Refresh failed». N-25 ввёл `no_prices` как защиту от голого «0» при
+> потере цен, но не различал «цены пропали из-за сбоя» и «цен нет, потому что покупать ещё нечего».
+>
+> - Код: `lib/wishlist-total-cache.ts` (ветка `no_prices`), `lib/wishlist-total.ts`
+>   (`isWishlistBuyableCandidate` не смотрит на цену/дату), `components/wishlist-counter-status.ts`
+>   (терминальный статус), `components/WishlistPriceCounter.tsx` (клик всегда открывал попап).
+>
+> Решение (вариант A из обсуждения + «кнопка остаётся интерактивной»):
+> 1. Сервер: новый хелпер `wishlistCandidatesAllUnreleased`/`isWishlistCandidateUnreleased`
+>    (`lib/wishlist-total.ts`): кандидат гарантированно не вышел, если Steam пометил его
+>    `coming_soon: true` (set строится из `wishlist.details` в `lib/wishlist-total-cache.ts`),
+>    либо единственное доказательство даты — в будущем (точная дата ≥ сегодня, либо year-only
+>    `steamYear` больше текущего года). Неизвестная/прошлая дата = «вышел» → `no_prices` сохраняется
+>    как сигнал о проблемах с ценами (защита N-25 и существующие тесты не задеты). Если при
+>    актуальных данных (`pricesCurrent`) все buyable-кандидаты невыпущенные — честный
+>    `ready:true, totalCents:0` (`emptyTotal`) + лог `wishlistTotal.unreleased_only`.
+> 2. Клиент: инлайн-спиннер рядом со счётчиком показывается только когда нечего покупать
+>    (`status.isWorking && items.length === 0`); при наличии priced-игр индикация refresh живёт
+>    только в попапе (`WishlistDiscountsModal` уже рисует спиннер по `refreshing`).
+> 3. Кнопка в состоянии «нечего покупать» остаётся интерактивной: клик = только force-refresh
+>    (`loadTotal({force:true})`), без открытия попапа и без `aria-haspopup="dialog"`.
+>
+> Тесты: `tests/wishlist-total-no-prices.test.ts` (+2: «невыпущенные игры → честный 0»,
+> «смесь невыпущенных и бездатных → всё ещё `no_prices`»), обновлён source-скан
+> `tests/header-wishlist-total.test.ts` (один dialog-триггер, спиннер только при пустых items).

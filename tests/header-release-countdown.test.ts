@@ -68,6 +68,13 @@ test("the hover card footer pairs the release date with the release time, ~ when
   assert.ok(countdownSource.includes("release-countdown-popover-footer"));
   assert.ok(countdownSource.includes("release-countdown-popover-date"));
   assert.ok(countdownSource.includes("release-countdown-popover-time"));
+  // The date reads «day month-name year» (formatDateWithYear), the same
+  // wording the game cards use — not the raw ISO date.
+  assert.ok(countdownSource.includes('import { formatDateWithYear } from "@/lib/i18n-core";'));
+  assert.ok(
+    countdownSource.includes("formatDateWithYear(candidate.releaseDate, lang)")
+  );
+  assert.ok(!countdownSource.includes("{candidate.releaseDate}"));
   // The time is the target moment in the user's zone, rendered exactly like
   // the calendar's ReleaseTimeBadge (formatReleaseTimeAt → "at HH:MM" /
   // "в HHч MMм") in the same yellow; unknown moments (manual dates, early

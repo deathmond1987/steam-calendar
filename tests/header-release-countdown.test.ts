@@ -62,3 +62,27 @@ test("NextReleaseCountdown ticks, marks approximate targets and names the game",
   assert.ok(countdownSource.includes("candidates.find((item) => item.targetTs > nowSeconds)"));
   assert.ok(countdownSource.includes("const serverSnapshot = () => null;"));
 });
+
+test("the hover card footer pairs the release date with the release time, ~ when approximate", () => {
+  // Bottom row: date on the left, time on the right at the same level.
+  assert.ok(countdownSource.includes("release-countdown-popover-footer"));
+  assert.ok(countdownSource.includes("release-countdown-popover-date"));
+  assert.ok(countdownSource.includes("release-countdown-popover-time"));
+  // The time is the target moment in the user's zone; unknown moments
+  // (manual dates, early access) keep the ~ prefix like the countdown text.
+  assert.ok(countdownSource.includes("localTimeFromTs(candidate.targetTs, tz ?? null)"));
+  assert.ok(countdownSource.includes('candidate.approximate ? "~" : ""'));
+
+  // The header image grew 1.5x (18.75rem×8.75rem → 28.125rem×13.125rem) and
+  // the popover widened to fit it.
+  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
+  assert.ok(css.includes("width: 28.125rem;"));
+  assert.ok(css.includes("height: 13.125rem;"));
+  assert.ok(!css.includes("width: 18.75rem;"));
+  assert.ok(!css.includes("height: 8.75rem;"));
+  assert.match(
+    css,
+    /\.release-countdown-popover-footer \{[\s\S]*?justify-content: space-between;/
+  );
+  assert.ok(countdownSource.includes('sizes="450px"'));
+});

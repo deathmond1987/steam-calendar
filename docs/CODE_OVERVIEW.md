@@ -401,6 +401,11 @@ Server component header, рендерится из `AppHeader` (который `
 - Если signed in, показывает avatar/display name и logout form POST `/auth/logout`.
 - Если not signed in, показывает login link `/auth/login`.
 
+### `components/NextReleaseCountdown.tsx`
+Client-счётчик в шапке до ближайшего релиза с точной датой (`nextReleaseCandidates` из `lib/release-time-core.ts`, тикает каждую секунду, roll-over на следующий кандидат).
+- Hover-поповерт под счётчиком: шапка игры 1.5x (`28.125rem × 13.125rem`, `sizes="450px"`; текст-only, если картинки нет), название и нижняя строка «дата выхода + время выхода» (`justify-content: space-between`: дата слева, время справа на её уровне).
+- Время — момент `targetTs` в таймзоне пользователя (`localTimeFromTs`); если точный момент неизвестен (`approximate`: ручные даты, ранний доступ — цель 18:00 локально), перед временем стоит `~` (как и перед текстом самого счётчика).
+
 ### `components/ThemeToggleButton.tsx`
 Client component single theme icon button used in `Header`.
 - Renders one `<form action="/theme">` with a hidden `theme` input.

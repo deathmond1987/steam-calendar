@@ -6,7 +6,7 @@ import { proxyImageUrl } from "@/lib/image-url";
 import {
   countdownPartsFull,
   formatCountdownFull,
-  localTimeFromTs,
+  formatReleaseTimeAt,
   type ReleaseCountdownCandidate,
   type TzSpec,
 } from "@/lib/release-time-core";
@@ -21,10 +21,10 @@ const serverSnapshot = () => null;
  * renders nothing on the server or when no future release is left. Hovering
  * the counter opens a card below it with the game header image (shrunk
  * 1.5x: 12.5rem × 5.833rem), name and a footer row: release date on the
- * left, release time on the right —
- * prefixed with ~ when the exact moment is unknown (manual dates, early
- * access) and the target is the 18:00 local fallback. Text-only when the
- * game has no header image.
+ * left, release time on the right — same yellow + «at HH:MM» wording as
+ * the calendar's ReleaseTimeBadge, prefixed with ~ when the exact moment
+ * is unknown (manual dates, early access) and the target is the 18:00
+ * local fallback. Text-only when the game has no header image.
  */
 export function NextReleaseCountdown({
   candidates,
@@ -67,9 +67,9 @@ export function NextReleaseCountdown({
         <span className="release-countdown-popover-name">{candidate.name}</span>
         <span className="release-countdown-popover-footer">
           <span className="release-countdown-popover-date">{candidate.releaseDate}</span>
-          <span className="release-countdown-popover-time">
+          <span className="release-countdown-popover-time text-yellow-500 dark:text-yellow-400">
             {candidate.approximate ? "~" : ""}
-            {localTimeFromTs(candidate.targetTs, tz ?? null)}
+            {formatReleaseTimeAt(candidate.targetTs, tz ?? null, lang)}
           </span>
         </span>
       </span>

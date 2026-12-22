@@ -1618,11 +1618,14 @@ wishlist-кандидатов нет вовсе. `computeWishlistPriceTotal` →
   возвращается/остаётся `21rem` (картинка стала меньше, расширять не нужно).
 - Новая нижняя строка `.release-countdown-popover-footer` (`flex`,
   `justify-content: space-between`): дата выхода слева, справа на её уровне —
-  время выхода `localTimeFromTs(candidate.targetTs, tz)` в таймзоне
-  пользователя. При `approximate` (нет точного момента — цель 18:00 локально;
-  ручные/ранние даты попадают сюда, т.к. у них нет `releaseTs`) перед временем
-  стоит `~` — тот же сигнал, что уже префиксует текст счётчика.
+  время выхода в таймзоне пользователя. Оформление — как в календаре: тот же
+  `formatReleaseTimeAt` («at HH:MM» / «в HHч MMм») и тот же жёлтый
+  `text-yellow-500 dark:text-yellow-400`, что у `ReleaseTimeBadge` в
+  `GameCard` (у `.release-countdown-popover-time` убрана opacity-0.7, чтобы
+  цвет совпадал точно). При `approximate` (нет точного момента — цель 18:00
+  локально; ручные/ранние даты попадают сюда, т.к. у них нет `releaseTs`)
+  перед временем стоит `~` — тот же сигнал, что уже префиксует текст счётчика.
 
 Тесты: `tests/header-release-countdown.test.ts` (+ тест футера: классы,
-`localTimeFromTs(candidate.targetTs, tz ?? null)`, `~`-префикс, размеры CSS
-÷1.5, `sizes="200px"`).
+`formatReleaseTimeAt(candidate.targetTs, tz ?? null, lang)`, жёлтые классы,
+`~`-префикс, размеры CSS ÷1.5, `sizes="200px"`).

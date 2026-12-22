@@ -68,10 +68,19 @@ test("the hover card footer pairs the release date with the release time, ~ when
   assert.ok(countdownSource.includes("release-countdown-popover-footer"));
   assert.ok(countdownSource.includes("release-countdown-popover-date"));
   assert.ok(countdownSource.includes("release-countdown-popover-time"));
-  // The time is the target moment in the user's zone; unknown moments
-  // (manual dates, early access) keep the ~ prefix like the countdown text.
-  assert.ok(countdownSource.includes("localTimeFromTs(candidate.targetTs, tz ?? null)"));
+  // The time is the target moment in the user's zone, rendered exactly like
+  // the calendar's ReleaseTimeBadge (formatReleaseTimeAt → "at HH:MM" /
+  // "в HHч MMм") in the same yellow; unknown moments (manual dates, early
+  // access) keep the ~ prefix like the countdown text.
+  assert.ok(
+    countdownSource.includes("formatReleaseTimeAt(candidate.targetTs, tz ?? null, lang)")
+  );
   assert.ok(countdownSource.includes('candidate.approximate ? "~" : ""'));
+  assert.ok(
+    countdownSource.includes(
+      'release-countdown-popover-time text-yellow-500 dark:text-yellow-400'
+    )
+  );
 
   // The header image shrank 1.5x (18.75rem×8.75rem → 12.5rem×5.833rem).
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");

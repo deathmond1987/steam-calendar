@@ -289,7 +289,9 @@ body {
 }
 
 .release-countdown-popover-time {
-  opacity: 0.7;
+  /* Same yellow as the calendar's ReleaseTimeBadge (text-yellow-500 /
+     dark:text-yellow-400 applied via Tailwind classes in the component);
+     no opacity dimming so the color matches exactly. */
   font-variant-numeric: tabular-nums;
 }
 

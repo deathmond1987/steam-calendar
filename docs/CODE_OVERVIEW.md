@@ -404,7 +404,7 @@ Server component header, рендерится из `AppHeader` (который `
 ### `components/NextReleaseCountdown.tsx`
 Client-счётчик в шапке до ближайшего релиза с точной датой (`nextReleaseCandidates` из `lib/release-time-core.ts`, тикает каждую секунду, roll-over на следующий кандидат).
 - Hover-поповерт под счётчиком: шапка игры, уменьшенная в 1.5 раза (`12.5rem × 5.833rem`, `sizes="200px"`; текст-only, если картинки нет), название и нижняя строка «дата выхода + время выхода» (`justify-content: space-between`: дата слева, время справа на её уровне).
-- Время — момент `targetTs` в таймзоне пользователя (`localTimeFromTs`); если точный момент неизвестен (`approximate`: ручные даты, ранний доступ — цель 18:00 локально), перед временем стоит `~` (как и перед текстом самого счётчика).
+- Время — момент `targetTs` в таймзоне пользователя тем же `formatReleaseTimeAt`, что и `ReleaseTimeBadge` календаря («at HH:MM» / «в HHч MMм»), жёлтым (`text-yellow-500 dark:text-yellow-400`, как в карточках календаря); если точный момент неизвестен (`approximate`: ручные даты, ранний доступ — цель 18:00 локально), перед временем стоит `~` (как и перед текстом самого счётчика).
 
 ### `components/ThemeToggleButton.tsx`
 Client component single theme icon button used in `Header`.

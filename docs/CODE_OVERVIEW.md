@@ -756,9 +756,9 @@ Client component game card/modal renderer.
 - `shortHash` дублируется в `aggregate-cache.ts`; `keyHash` позволяет повторно использовать уже посчитанный хэш.
 
 ### `lib/money.ts`
-- Форматирование денег из целых центов с учётом языка и валюты.
-- Экспортирует `formatMoney(totalCents, currency, lang)`.
-- В русской локали используются неразрывные пробелы и запятая как десятичный разделитель; бездробные валюты форматируются без копеек.
+- Форматирование денег из целых центов: `formatMoney(totalCents, currency)`.
+- Числа группируются пробелами по три разряда; перед знаком валюты всегда пробел: `38 900 ₸`, ноль — `0 ₸`; отрицательные — `-5 €`.
+- Неизвестный код валюты → пробел + код (`1 299 XYZ`); без валюты (`null`/`undefined`) — голое число без знака.
 
 ### `lib/history-core.ts`
 - Чистая логика вкладки History: `buildHistoryGames`, `summarizeHistoryYears`, `groupHistoryYearByMonth`, `matchesHistorySearch`, `isoDateFromUnix`.
@@ -892,7 +892,7 @@ Client component game card/modal renderer.
 - Без steamId возвращает `ready:false, reason:"signed_out"`; при ошибке — `reason:"error"`.
 - Owned-кэш перечитывается из Steam только при `force: true` (иначе — из кэша).
 - Если сумма не посчитана: когда нечего покупать (пусто, всё выкуплено, либо при актуальных данных все buyable-кандидаты гарантированно не вышли — `coming_soon` у appdetails или единственная дата в будущем: `wishlistCandidatesAllUnreleased`) — честный `ready:true, totalCents:0`; иначе `no_prices` (данные уже актуальны: был refresh или свежий кэш) и `not_cached` (данные устарели/отсутствуют — клиентский polling продолжится).
-- В zero-тотале проставляется валюта региона магазина (`steamStoreCurrencyCode`), поэтому хедер рисует «0₸» так же, как суммы с priced-играми; для неподдерживаемых регионов `currency: null` — голое число.
+- В zero-тотале проставляется валюта региона магазина (`steamStoreCurrencyCode`), поэтому хедер рисует «0 ₸» так же, как суммы с priced-играми; для неподдерживаемых регионов `currency: null` — голое число.
 
 ## Tests and helper test files
 

@@ -34,5 +34,5 @@ export function formatMoney(
   const code = currency?.trim() ? currency.trim().toUpperCase() : null;
   if (!code) return body;
   const symbol = CURRENCY_SYMBOLS[code.toLowerCase()];
-  return symbol ? `${body}${symbol}` : `${body} ${code}`;
+  return symbol ? `${body} ${symbol}` : `${body} ${code}`;
 }

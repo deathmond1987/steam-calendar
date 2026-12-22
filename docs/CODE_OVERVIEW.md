@@ -430,7 +430,7 @@ Client component header wishlist total counter.
 - `requestKey` включает pathname и `refreshKey` (`storeCc`), чтобы обновлять counter при смене country settings.
 - Merge логика сохраняет уже известное ready total, если incoming response не ready.
 - Если есть items/discounts, counter рендерится как button (`aria-haspopup="dialog"`) и открывает `WishlistDiscountsModal`; инлайн-спиннер при этом не показывается — индикация refresh живёт в заголовке модалки.
-- Если items нет (нечего покупать), counter всё равно button: клик запускает только force-refresh без модалки; инлайн-спиннер рядом со значением показывается (`status.isWorking && items.length === 0`).
+- Если items нет (нечего покупать), counter всё равно button: клик запускает только force-refresh без модалки; инлайн-спиннер рядом со значением показывается при любом refresh (`(pending || refreshing) && items.length === 0` — `status.isWorking` тут не годится: у готового нуля `ready:true` и `isWorking=false`).
 
 ### `components/ModalShell.tsx`
 Client shared modal shell used by the wishlist counter modal, account stats and early-access blacklist modals (subscription uses its own `CalendarSubscriptionPopover`).

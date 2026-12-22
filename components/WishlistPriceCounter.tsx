@@ -164,9 +164,12 @@ export function WishlistPriceCounter({
   const status = buildWishlistCounterStatus(total, pending, refreshing, labels);
   const { discountTotalCents, hasDiscount, items } = status;
 
-  // The inline spinner is only shown when there is nothing to buy yet; with
-  // priced items the refresh indicator lives inside the modal instead.
-  const statusSpinner = status.isWorking && items.length === 0 ? <Spinner /> : null;
+  // The inline spinner is only shown when there is nothing to buy yet —
+  // including a forced refresh over an already-ready zero, where
+  // `status.isWorking` is false. With priced items the refresh indicator
+  // lives inside the modal instead.
+  const showInlineSpinner = (pending || refreshing) && items.length === 0;
+  const statusSpinner = showInlineSpinner ? <Spinner /> : null;
 
   const statusContent = (
     <span className="inline-flex items-center gap-1" aria-live="polite">

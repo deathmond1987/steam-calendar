@@ -1532,8 +1532,10 @@ wishlist-кандидатов нет вовсе. `computeWishlistPriceTotal` →
 >    актуальных данных (`pricesCurrent`) все buyable-кандидаты невыпущенные — честный
 >    `ready:true, totalCents:0` (`emptyTotal`) + лог `wishlistTotal.unreleased_only`.
 > 2. Клиент: инлайн-спиннер рядом со счётчиком показывается только когда нечего покупать
->    (`status.isWorking && items.length === 0`); при наличии priced-игр индикация refresh живёт
->    только в попапе (`WishlistDiscountsModal` уже рисует спиннер по `refreshing`).
+>    (`(pending || refreshing) && items.length === 0`; `status.isWorking` не годится — у готового
+>    нуля `ready:true` и `isWorking=false`, спиннер при force-refresh никогда бы не появился);
+>    при наличии priced-игр индикация refresh живёт только в попапе (`WishlistDiscountsModal` уже
+>    рисует спиннер по `refreshing`).
 > 3. Кнопка в состоянии «нечего покупать» остаётся интерактивной: клик = только force-refresh
 >    (`loadTotal({force:true})`), без открытия попапа и без `aria-haspopup="dialog"`.
 >

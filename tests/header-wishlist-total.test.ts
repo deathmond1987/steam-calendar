@@ -64,8 +64,8 @@ test("the nothing-to-buy counter text stays clickable and retries the forced ref
   );
   assert.match(
     counterSource,
-    /status\.isWorking && items\.length === 0 \? <Spinner \/> : null/,
-    "the inline spinner shows only while there is nothing to buy; the modal carries it otherwise"
+    /\(pending \|\| refreshing\) && items\.length === 0/,
+    "the inline spinner shows for any refresh while there is nothing to buy (including a ready zero); the modal carries it otherwise"
   );
   const dialogTriggers = counterSource.match(/aria-haspopup="dialog"/g) ?? [];
   assert.equal(dialogTriggers.length, 1, "only the modal-opening button advertises a dialog");

@@ -186,6 +186,7 @@ test("a fresh priceless wishlist of unreleased games is an honest zero, not no_p
 
     assert.equal(result.ready, true);
     assert.equal(result.totalCents, 0);
+    assert.equal(result.currency, null);
     assert.equal(result.count, 0);
     assert.deepEqual(result.items, []);
     assert.deepEqual(libs.calls, []);
@@ -255,8 +256,42 @@ test("an all-owned wishlist stays an honest zero instead of an error", async () 
 
     assert.equal(result.ready, true);
     assert.equal(result.totalCents, 0);
+    assert.equal(result.currency, null);
     assert.equal(result.count, 0);
     assert.deepEqual(result.items, []);
     assert.ok(await readEnvelope(libs, wishlistKey(libs, steamId, storeCc)));
+  });
+});
+
+test("an unreleased-only zero keeps the store region currency", async () => {
+  await withIsolatedCache(() => new Response("not mocked", { status: 404 }), async (libs) => {
+    const steamId = "10000000000000009";
+    const storeCc = "KZ";
+    await seedWishlist(libs, steamId, storeCc, {
+      items: [{ appid: 703, title: "Unreleased Game" }],
+      private: false,
+      totalKnown: 1,
+      details: [
+        {
+          appid: 703,
+          details: {
+            name: "Unreleased Game",
+            release_date: { date: "2027", coming_soon: true },
+          },
+        },
+      ],
+      status: "complete",
+    });
+
+    const result = await libs.wishlistTotalCache.getWishlistTotalForSession(
+      { steamId, storeCc },
+      { refresh: false }
+    );
+
+    assert.equal(result.ready, true);
+    assert.equal(result.totalCents, 0);
+    assert.equal(result.currency, "KZT");
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(libs.calls, []);
   });
 });

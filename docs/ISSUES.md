@@ -1542,3 +1542,24 @@ wishlist-кандидатов нет вовсе. `computeWishlistPriceTotal` →
 > Тесты: `tests/wishlist-total-no-prices.test.ts` (+2: «невыпущенные игры → честный 0»,
 > «смесь невыпущенных и бездатных → всё ещё `no_prices`»), обновлён source-скан
 > `tests/header-wishlist-total.test.ts` (один dialog-триггер, спиннер только при пустых items).
+
+### N-27 ✅ — [LOW] Честный «0» показывался без валюты, хотя суммы с prices — со знаком валюты
+
+> Находка из пользовательского репорта (прод, 22.12.2026, после N-26): когда нечего покупать
+> (все игры не вышли / всё выкуплено / пусто), `emptyTotal` отдавал `currency: null`, и
+> `formatMoney(0, null)` рисовал голое «0»; при наличии priced-игр тот же формат включал бы
+> знак валюты из `price_overview` Steam («0₸», «1 234₸») — несогласованно.
+>
+> - Код: `lib/wishlist-total-cache.ts` (`emptyTotal`), `lib/money.ts` (`formatMoney`),
+>   `lib/store-cc.ts`.
+>
+> Решение: `lib/store-cc.ts` получает `steamStoreCurrencyCode(storeCc?)` — карта валют ровно
+> для четырёх поддерживаемых регионов настроек (`STORE_CC_REGION_OPTIONS`): us→USD, ua→UAH,
+> ru→RUB, kz→KZT; любой другой код → `undefined` (валюту не угадываем). `emptyTotal(items,
+> currency?)` проставляет эту валюту в обеих ветках честного нуля (всё выкуплено / все не
+> вышли), поэтому хедер показывает «0₸» (или «0$»/«0 ₽»/«0 грн») — тот же формат, что и у
+> сумм с ценами. Неподдерживаемый/пустой регион по-прежнему даёт голое «0».
+>
+> Тесты: `tests/store-cc.test.ts` (новый: маппинг 4 регионов + unknown→`undefined`),
+> `tests/i18n-money.test.ts` (+ «0» с символом валюты),
+> `tests/wishlist-total-no-prices.test.ts` (+ KZ→KZT; DE-кейсы фиксируют `currency: null`).

@@ -14,3 +14,9 @@ test("formats money as space-grouped integers with the currency symbol suffix", 
   assert.equal(formatMoney(1000, undefined), "10");
   assert.equal(formatMoney(129900, "xyz"), "1 299 XYZ");
 });
+
+test("keeps the currency symbol on a zero total", () => {
+  assert.equal(formatMoney(0, "kzt"), "0₸");
+  assert.equal(formatMoney(0, "usd"), "0$");
+  assert.equal(formatMoney(0, null), "0");
+});

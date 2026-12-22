@@ -842,8 +842,9 @@ Client component game card/modal renderer.
 
 ### `lib/store-cc.ts`
 - Нормализация регионального Steam store code.
-- Экспортирует `normalizeSteamStoreCc(value?)`, `formatSteamStoreCc(value?)`.
+- Экспортирует `normalizeSteamStoreCc(value?)`, `formatSteamStoreCc(value?)`, `steamStoreCurrencyCode(storeCc?)`.
 - Принимаются только два буквы после trim/lowercase, например `"DE" -> "de"`; невалидные коды возвращают `undefined`.
+- `steamStoreCurrencyCode` сопоставляет валюту только для поддерживаемых регионов настроек (`STORE_CC_REGION_OPTIONS`: us→USD, ua→UAH, ru→RUB, kz→KZT); любой другой регион → `undefined` (валюту не угадываем).
 
 ### `lib/types.ts`
 - Общие доменные типы приложения.
@@ -891,6 +892,7 @@ Client component game card/modal renderer.
 - Без steamId возвращает `ready:false, reason:"signed_out"`; при ошибке — `reason:"error"`.
 - Owned-кэш перечитывается из Steam только при `force: true` (иначе — из кэша).
 - Если сумма не посчитана: когда нечего покупать (пусто, всё выкуплено, либо при актуальных данных все buyable-кандидаты гарантированно не вышли — `coming_soon` у appdetails или единственная дата в будущем: `wishlistCandidatesAllUnreleased`) — честный `ready:true, totalCents:0`; иначе `no_prices` (данные уже актуальны: был refresh или свежий кэш) и `not_cached` (данные устарели/отсутствуют — клиентский polling продолжится).
+- В zero-тотале проставляется валюта региона магазина (`steamStoreCurrencyCode`), поэтому хедер рисует «0₸» так же, как суммы с priced-играми; для неподдерживаемых регионов `currency: null` — голое число.
 
 ## Tests and helper test files
 

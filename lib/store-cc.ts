@@ -12,6 +12,21 @@ export function formatSteamStoreCc(value?: string | null): string {
   return normalized ? normalized.toUpperCase() : "";
 }
 
+// Steam prices per store region — exactly the regions the settings offer
+// (STORE_CC_REGION_OPTIONS); any other region stays undefined so the counter
+// renders a bare number instead of guessing a currency.
+const STORE_CC_CURRENCY: Record<string, string> = {
+  us: "USD",
+  ua: "UAH",
+  ru: "RUB",
+  kz: "KZT",
+};
+
+export function steamStoreCurrencyCode(storeCc?: string | null): string | undefined {
+  const normalized = normalizeSteamStoreCc(storeCc);
+  return normalized ? STORE_CC_CURRENCY[normalized] : undefined;
+}
+
 export const STORE_CC_REGION_OPTIONS = [
   { value: "us", labelKey: "settings.storeCc.option.us" },
   { value: "ua", labelKey: "settings.storeCc.option.ua" },

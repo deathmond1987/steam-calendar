@@ -7,7 +7,7 @@ import type { TzSpec } from "./release-time-core";
 import { logDebug } from "./debug";
 import { getOwnedGames } from "./steam";
 import { ownedCacheKey } from "./steam-core";
-import { normalizeSteamStoreCc } from "./store-cc";
+import { normalizeSteamStoreCc, steamStoreCurrencyCode } from "./store-cc";
 import { collectUpcoming, type UpcomingResult } from "./upcoming";
 import type { IdentifiedSession, SteamSession } from "./types";
 import { aggregateWishlistGuardReason, wishlistTotalGuardReason } from "./wishlist-core.ts";
@@ -30,14 +30,17 @@ import {
   type WishlistTotalResponse,
 } from "./wishlist-total";
 
-function emptyTotal(items: WishlistTotalResponse["items"] = []): WishlistTotalResponse {
+function emptyTotal(
+  items: WishlistTotalResponse["items"] = [],
+  currency?: string | null
+): WishlistTotalResponse {
   return {
     ready: true,
     totalCents: 0,
     discountTotalCents: 0,
     discountCount: 0,
     count: 0,
-    currency: null,
+    currency: currency ?? null,
     items,
     discounts: [],
   };
@@ -232,7 +235,7 @@ export async function getWishlistTotalForSession(
     if (total) return { ready: true, ...total, items };
 
     const buyable = candidates.filter(isWishlistBuyableCandidate);
-    if (buyable.length === 0) return emptyTotal(items);
+    if (buyable.length === 0) return emptyTotal(items, steamStoreCurrencyCode(normalizedStoreCc));
 
     const pricesCurrent = refresh || wishlistFresh;
 
@@ -255,7 +258,7 @@ export async function getWishlistTotalForSession(
           buyable: buyable.length,
           comingSoon: comingSoonAppids.size,
         });
-        return emptyTotal(items);
+        return emptyTotal(items, steamStoreCurrencyCode(normalizedStoreCc));
       }
     }
 

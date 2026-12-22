@@ -73,16 +73,15 @@ test("the hover card footer pairs the release date with the release time, ~ when
   assert.ok(countdownSource.includes("localTimeFromTs(candidate.targetTs, tz ?? null)"));
   assert.ok(countdownSource.includes('candidate.approximate ? "~" : ""'));
 
-  // The header image grew 1.5x (18.75rem×8.75rem → 28.125rem×13.125rem) and
-  // the popover widened to fit it.
+  // The header image shrank 1.5x (18.75rem×8.75rem → 12.5rem×5.833rem).
   const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.ok(css.includes("width: 28.125rem;"));
-  assert.ok(css.includes("height: 13.125rem;"));
+  assert.ok(css.includes("width: 12.5rem;"));
+  assert.ok(css.includes("height: 5.833rem;"));
   assert.ok(!css.includes("width: 18.75rem;"));
   assert.ok(!css.includes("height: 8.75rem;"));
   assert.match(
     css,
     /\.release-countdown-popover-footer \{[\s\S]*?justify-content: space-between;/
   );
-  assert.ok(countdownSource.includes('sizes="450px"'));
+  assert.ok(countdownSource.includes('sizes="200px"'));
 });

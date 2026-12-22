@@ -167,16 +167,17 @@ export function WishlistPriceCounter({
   // The inline spinner is only shown when there is nothing to buy yet —
   // including a forced refresh over an already-ready zero, where
   // `status.isWorking` is false. With priced items the refresh indicator
-  // lives inside the modal instead.
+  // lives inside the modal instead. It sits to the left of the label so
+  // the "label: value" pair never shifts while refreshing.
   const showInlineSpinner = (pending || refreshing) && items.length === 0;
   const statusSpinner = showInlineSpinner ? <Spinner /> : null;
 
   const statusContent = (
     <span className="inline-flex items-center gap-1" aria-live="polite">
+      {statusSpinner}
       <span className={hasDiscount ? "text-emerald-700 dark:text-emerald-400" : "opacity-70"}>
         {labels.label}:
       </span>
-      {statusSpinner}
       <span className="font-semibold">{status.value}</span>
     </span>
   );

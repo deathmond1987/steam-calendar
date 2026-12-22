@@ -1563,3 +1563,21 @@ wishlist-кандидатов нет вовсе. `computeWishlistPriceTotal` →
 > Тесты: `tests/store-cc.test.ts` (новый: маппинг 4 регионов + unknown→`undefined`),
 > `tests/i18n-money.test.ts` (+ «0» с символом валюты),
 > `tests/wishlist-total-no-prices.test.ts` (+ KZ→KZT; DE-кейсы фиксируют `currency: null`).
+
+### N-28 ✅ — [LOW] Инлайн-спиннер нуля стоял справа от подписи вместо левой
+
+> Уточнение из пользовательского репорта (прод, 22.12.2026, вдогонку к N-26/N-27):
+> инлайн-спиннер «нечего покупать» рендерился между подписью `{labels.label}:`
+> («Until pure happiness:») и значением — т.е. справа от подписи; пользователь
+> ожидает его слева от подписи, чтобы пара «подпись: значение» не дёргалась.
+>
+> - Код: `components/WishlistPriceCounter.tsx` (`statusContent`).
+
+Решение: `{statusSpinner}` перенесён перед span подписи — порядок
+`спиннер → «Until pure happiness:» → «0₸»`. Условие показа не изменилось
+(`(pending || refreshing) && items.length === 0`); в состоянии с priced-items
+спиннер по-прежнему всегда `null` (индикация живёт в модалке), поэтому перенос
+на него не влияет.
+
+Тесты: source-скан `tests/header-wishlist-total.test.ts` (+ ассерт порядка
+`{statusSpinner}` перед `{labels.label}`).

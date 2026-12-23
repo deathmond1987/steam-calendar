@@ -813,6 +813,7 @@ Client component game card/modal renderer.
 - Серверная часть ручных пинов: `listManualPins`, `listManualPinEntries`, `addManualPin`, `removeManualPin`, `mergeManualPinCards`.
 - Детали appdetails кэшируются на 24 часа по ключу `manualPinDetails:v1:<steamId>:<appid>` (как `lib/manual-game-details.ts`); при добавлении кэш прогревается, при удалении сбрасывается.
 - `mergeManualPinCards` вызывается последним шагом `collectCalendarFeed` (после `mergeManualReleaseDates`), вне SWR-кэша `upcoming:v8:`, поэтому добавление/удаление видно при следующей загрузке без инвалидации.
+- `attachPinReleaseTimestamps` дописывает карточкам пинов точное время релиза через тот же GetItems early-access эндпоинт, что и пайплайн (`attachReleaseTimestamps` в `lib/upcoming.ts`): время подставляется только если Pacific-дата таймстампа совпадает с датой карточки; при отсутствии данных или сбое GetItems карточка остаётся без бейджа времени, сам пин мержится в любом случае.
 - `addManualPin` валидирует ввод, existence, дату и то, что релиз ещё не прошёл; при успехе возвращает суммаризованную `entry` для UI.
 
 ### `lib/pagination.ts`

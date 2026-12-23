@@ -3,6 +3,9 @@ import { accountStatsCachePrefix } from "./account-stats-core.ts";
 import { cacheGetMany, cacheSet, cacheSetMany, deleteCacheByExactOrPrefix } from "./cache-store";
 import { todayISO } from "./calendar.ts";
 import { logDebug, sanitizeDebugError } from "./debug";
+import { earlyAccessStoreCc } from "./early-access-core.ts";
+import { getEarlyAccessStatusBatch } from "./early-access-getitems";
+import { releaseTsMatchingDate } from "./early-access-getitems-core.ts";
 import {
   MANUAL_CALENDAR_PINS_DELETE_ONE_SQL,
   MANUAL_CALENDAR_PINS_INSERT_SQL,
@@ -221,11 +224,48 @@ export async function removeManualPin(steamId: string, appidInput: unknown): Pro
 }
 
 /**
+ * Attaches exact release moments to pin cards via the same Steam GetItems
+ * early-access endpoint the upcoming pipeline uses (attachReleaseTimestamps in
+ * upcoming.ts), so pinned cards show the release time like any other card.
+ * Best effort: when Steam has no data for an app (common for DLC) the card
+ * simply stays without a time badge, and a GetItems outage only costs the
+ * badge — the pin itself still merges.
+ */
+async function attachPinReleaseTimestamps(
+  cards: UpcomingGame[],
+  storeCc: string | null | undefined
+): Promise<void> {
+  const targets = cards.filter((card) => card.releaseDate);
+  if (targets.length === 0) return;
+  try {
+    const statuses = await getEarlyAccessStatusBatch(
+      targets.map((card) => card.appid),
+      earlyAccessStoreCc(storeCc)
+    );
+    let attached = 0;
+    for (const card of targets) {
+      const ts = releaseTsMatchingDate(statuses.get(card.appid), card.releaseDate);
+      if (ts !== undefined) {
+        card.releaseTs = ts;
+        attached += 1;
+      }
+    }
+    logDebug("manualPins.releaseTs", { targets: targets.length, attached });
+  } catch (error) {
+    logDebug("manualPins.releaseTs.failed", {
+      targets: targets.length,
+      error: sanitizeDebugError(error),
+    });
+  }
+}
+
+/**
  * Merges manual pin cards into the collected calendar (the last step of
  * collectCalendarFeed, outside the SWR upcoming cache, so add/remove shows on
  * the next load without cache invalidation). Pins are skipped when the app is
  * already collected and dropped once released; the pin row itself survives
- * until removed manually.
+ * until removed manually. Cards carry the exact release time whenever Steam
+ * reports one for the pinned app.
  */
 export async function mergeManualPinCards(
   session: IdentifiedSession,
@@ -244,6 +284,7 @@ export async function mergeManualPinCards(
     const card = buildManualPinGame(row.appid, detailsByAppid.get(row.appid) ?? null);
     if (card) cards.push(card);
   }
+  await attachPinReleaseTimestamps(cards, session.storeCc);
   const merged = mergeManualPins(games, cards, todayISO(tz));
   logDebug("manualPins.merged", { pins: rows.length, cards: cards.length });
   return merged;

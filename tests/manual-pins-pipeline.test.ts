@@ -1,6 +1,7 @@
 import "./register-test-resolver.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { pacificDateFromTs } from "../lib/early-access-getitems-core.ts";
 import { seedWishlist, withIsolatedCache } from "./isolated-steam-cache.ts";
 
 const MONTHS = [
@@ -40,6 +41,23 @@ const PINNED_RELEASE_ISO = futureIsoDate(365);
 const WISHLIST_RELEASE = futureSteamDate(400);
 const RELEASED_STEAM_DATE = "Jan 1, 2020";
 const RELEASED_ISO = "2020-01-01";
+
+/**
+ * Unix seconds at noon UTC on the pinned release date: the Pacific date of a
+ * noon-UTC timestamp is always the same calendar day, so it matches
+ * PINNED_RELEASE_ISO regardless of DST. MISMATCH_TS lands one day later.
+ */
+const PIN_TS = Math.floor(Date.parse(`${PINNED_RELEASE_ISO}T12:00:00Z`) / 1000);
+const MISMATCH_TS = PIN_TS + 24 * 60 * 60;
+
+/**
+ * One pinned appid per release-time test: the GetItems cache key carries no
+ * steamId, and the sqlite connection is module-level, so cache entries would
+ * leak between tests sharing this process otherwise.
+ */
+const PIN_APPID_EXACT_TIME = 5857751;
+const PIN_APPID_MISMATCHED_TIME = 5857752;
+const PIN_APPID_GETITEMS_OUTAGE = 5857753;
 
 function mockFetch(url: URL): Response {
   if (url.pathname.includes("IPlayerService/GetOwnedGames")) {
@@ -88,6 +106,54 @@ function mockFetch(url: URL): Response {
   }
   // GetItems (attachReleaseTimestamps) and anything else: fail gracefully.
   return new Response("not mocked", { status: 404 });
+}
+
+/**
+ * Fetch stub for the release-time tests: serves appdetails for `pinnedAppid`
+ * and reports its release via GetItems at `pinnedReleaseTs` (unix seconds);
+ * `null` simulates a total GetItems outage. Everything else falls through to
+ * the base mockFetch.
+ */
+function mockFetchForPinTest(
+  pinnedAppid: number,
+  pinnedReleaseTs: number | null
+): (url: URL) => Response {
+  return (url) => {
+    if (url.pathname.includes("IStoreBrowseService/GetItems")) {
+      if (pinnedReleaseTs === null) return new Response("upstream error", { status: 500 });
+      const input = JSON.parse(url.searchParams.get("input_json") ?? "{}") as {
+        ids?: { appid: number }[];
+      };
+      const storeItems = (input.ids ?? []).map(({ appid }) => ({
+        appid,
+        success: 1,
+        name: `Item ${appid}`,
+        type: 0,
+        release:
+          appid === pinnedAppid
+            ? { original_steam_release_date: pinnedReleaseTs, is_early_access: false }
+            : { is_early_access: false },
+      }));
+      return Response.json({ response: { store_items: storeItems } });
+    }
+    if (url.pathname.includes("/api/appdetails")) {
+      const appid = url.searchParams.get("appids");
+      if (appid === String(pinnedAppid)) {
+        return Response.json({
+          [appid]: {
+            success: true,
+            data: {
+              name: PINNED_NAME,
+              type: "dlc",
+              header_image: "https://example.invalid/dlc-header.jpg",
+              release_date: { date: PINNED_RELEASE, coming_soon: true },
+            },
+          },
+        });
+      }
+    }
+    return mockFetch(url);
+  };
 }
 
 async function insertUser(steamId: string): Promise<void> {
@@ -268,4 +334,87 @@ test("manual pin adds validate their input before touching Steam", async () => {
       error: "not_found",
     });
   });
+});
+
+async function pinApp(steamId: string, appid: number): Promise<void> {
+  const { addManualPin } = await import("../lib/manual-pins.ts");
+  const added = await addManualPin({ steamId, storeCc: "KZ" }, String(appid));
+  assert.equal(added.ok, true, `pin add must succeed, got ${JSON.stringify(added)}`);
+}
+
+test("a pinned card carries the exact release time Steam reports via GetItems", async () => {
+  assert.equal(
+    pacificDateFromTs(PIN_TS),
+    PINNED_RELEASE_ISO,
+    "fixture: the timestamp must land on the pinned release date"
+  );
+  await withIsolatedCache(
+    mockFetchForPinTest(PIN_APPID_EXACT_TIME, PIN_TS),
+    async (libs) => {
+      const { loadCalendarFeedDataUncached } = await import("../lib/calendar-feed-data.ts");
+      const steamId = "76561198000000105";
+      await insertUser(steamId);
+      await seedEmptyWishlist(libs, steamId);
+      await pinApp(steamId, PIN_APPID_EXACT_TIME);
+
+      const feed = await loadCalendarFeedDataUncached(
+        { steamId, apiKey: "test-api-key", storeCc: "KZ" },
+        null
+      );
+      const pinned = feed.result.games.find((game) => game.appid === PIN_APPID_EXACT_TIME);
+      assert.ok(pinned, "the pinned card must still reach the feed");
+      assert.equal(pinned.releaseTs, PIN_TS, "the card must show Steam's exact release moment");
+    }
+  );
+});
+
+test("a pinned card stays without a time when Steam's timestamp does not match the date", async () => {
+  assert.notEqual(
+    pacificDateFromTs(MISMATCH_TS),
+    PINNED_RELEASE_ISO,
+    "fixture: the timestamp must land on a different date"
+  );
+  await withIsolatedCache(
+    mockFetchForPinTest(PIN_APPID_MISMATCHED_TIME, MISMATCH_TS),
+    async (libs) => {
+      const { loadCalendarFeedDataUncached } = await import("../lib/calendar-feed-data.ts");
+      const steamId = "76561198000000106";
+      await insertUser(steamId);
+      await seedEmptyWishlist(libs, steamId);
+      await pinApp(steamId, PIN_APPID_MISMATCHED_TIME);
+
+      const feed = await loadCalendarFeedDataUncached(
+        { steamId, apiKey: "test-api-key", storeCc: "KZ" },
+        null
+      );
+      const pinned = feed.result.games.find((game) => game.appid === PIN_APPID_MISMATCHED_TIME);
+      assert.ok(pinned, "the pinned card must still reach the feed");
+      assert.equal(
+        pinned.releaseTs,
+        undefined,
+        "a timestamp on a different date must not become the card's time"
+      );
+    }
+  );
+});
+
+test("a pinned card still reaches the feed when the GetItems lookup fails", async () => {
+  await withIsolatedCache(
+    mockFetchForPinTest(PIN_APPID_GETITEMS_OUTAGE, null),
+    async (libs) => {
+      const { loadCalendarFeedDataUncached } = await import("../lib/calendar-feed-data.ts");
+      const steamId = "76561198000000107";
+      await insertUser(steamId);
+      await seedEmptyWishlist(libs, steamId);
+      await pinApp(steamId, PIN_APPID_GETITEMS_OUTAGE);
+
+      const feed = await loadCalendarFeedDataUncached(
+        { steamId, apiKey: "test-api-key", storeCc: "KZ" },
+        null
+      );
+      const pinned = feed.result.games.find((game) => game.appid === PIN_APPID_GETITEMS_OUTAGE);
+      assert.ok(pinned, "a GetItems outage must not drop the pin");
+      assert.equal(pinned.releaseTs, undefined, "without Steam data the card simply has no time");
+    }
+  );
 });

@@ -7,6 +7,7 @@ import {
   MANUAL_RELEASE_DATES_TABLE_SQL,
 } from "./manual-release-dates-core.ts";
 import { EARLY_ACCESS_BLACKLIST_TABLE_SQL } from "./early-access-core.ts";
+import { MANUAL_CALENDAR_PINS_TABLE_SQL } from "./manual-pins-core.ts";
 
 const DB_FILE =
   process.env.DB_SQLITE_PATH ||
@@ -104,6 +105,7 @@ CREATE INDEX IF NOT EXISTS bridge_events_steam_id_idx ON bridge_events (steam_id
 
 ${EARLY_ACCESS_BLACKLIST_TABLE_SQL}
 ${MANUAL_RELEASE_DATES_TABLE_SQL}
+${MANUAL_CALENDAR_PINS_TABLE_SQL}
 `;
 
 const DB_RETRY_BASE_MS = 5_000;

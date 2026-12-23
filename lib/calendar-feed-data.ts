@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { earlyAccessStoreCc } from "./early-access-core.ts";
 import { enrichManualOnlyGames } from "./manual-game-details";
+import { mergeManualPinCards } from "./manual-pins";
 import { reconcileManualReleaseDates } from "./manual-release-dates";
 import { mergeManualReleaseDates } from "./manual-release-dates-core.ts";
 import { runWithProxyContext } from "./proxy";
@@ -16,7 +17,10 @@ async function collectCalendarFeed(session: IdentifiedSession, tz?: TzSpec | nul
     earlyAccessStoreCc(session.storeCc)
   );
   const merged = mergeManualReleaseDates(collected.games, manualEntries, tz);
-  const games = await enrichManualOnlyGames(session, collected.games, merged);
+  const enriched = await enrichManualOnlyGames(session, collected.games, merged);
+  // Manual pins merge last: their cards are complete from appdetails and must
+  // stay outside the SWR upcoming cache so add/remove shows on the next load.
+  const games = await mergeManualPinCards(session, enriched, tz);
   return {
     manualEntries,
     result: { ...collected, games },

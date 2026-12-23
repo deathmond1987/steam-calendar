@@ -14,6 +14,7 @@ export const APP_DETAILS_NEGATIVE_TTL_MS = 5 * 60 * 1000;
 export const APP_DETAILS_VOLATILE_TTL_MS = 15 * 60 * 1000;
 export const APP_DETAILS_CACHE_PREFIX = "appdetails:v2:";
 export const MANUAL_DETAILS_CACHE_PREFIX = "manualDetails:v1:";
+export const MANUAL_PIN_DETAILS_CACHE_PREFIX = "manualPinDetails:v1:";
 export const OWNED_CACHE_PREFIX = "owned:";
 export const OWNED_TTL_MS = 10 * 60 * 1000;
 const STEAM_PROFILE_TTL_MS = 24 * 60 * 60 * 1000;

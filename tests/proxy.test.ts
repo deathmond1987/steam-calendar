@@ -247,7 +247,7 @@ test("image optimizer is fully retired: every <Image> is unoptimized and proxy-r
       assert.ok(head.includes("proxyImageUrl("), `${file}: <Image> without proxyImageUrl`);
     }
   }
-  assert.equal(imageCount, 6);
+  assert.equal(imageCount, 7);
   const configSource = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
   assert.ok(!configSource.includes("images:"), "next.config.ts must not re-enable the image optimizer");
 });

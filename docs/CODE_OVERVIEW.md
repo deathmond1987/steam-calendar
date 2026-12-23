@@ -224,6 +224,14 @@ Dynamic Early Access API:
 - `DELETE` — `{ appid }` снимает дату.
 - Записи используются `components/CalendarFeed.tsx`, счётчиком, ICS-экспортом `/calendar/ics` и bridge-пушем: `mergeManualReleaseDates` подменяет дату игры (`dateSource: "manual"`), новых игр добавляет в календарь.
 
+### `app/api/manual-pins/route.ts`
+Ручное добавление любых приложений Steam (игры или DLC) в календарь (GET/POST/DELETE).
+- Все методы требуют Steam session, без неё отдают `401 {"ok":false,"error":"signed_out"}`.
+- `GET` возвращает `{ ok, entries: [{ appid, createdAt, name, headerImage?, steamType?, releaseDate }] }` — пины с суммаризацией из Steam appdetails.
+- `POST` принимает `{ input }`: appid или ссылку `store.steampowered.com/app/<id>/...`; валидирует через `parseManualPinInput` (`invalid_input`), existence (`not_found`), наличие даты (`no_release_date`) и то, что релиз ещё не прошёл (`already_released`); при успехе возвращает `{ ok: true, entry }`.
+- `DELETE` принимает `{ appid }` и удаляет пин.
+- Карточки пинов подмешиваются в общий feed через `mergeManualPinCards` (см. `lib/manual-pins.ts`); календарный SWR-кэш при этом не инвалидируется, поэтому добавление/удаление видно при следующей загрузке.
+
 ### `app/api/history/route.ts`
 GET, история библиотеки для вкладки History: купленные игры плюс `GetItems` (дата первого выхода, полный релиз, тип объекта). Результат кэшируется на 30 минут по `apiKeyHash` и `storeCc`. Без API-ключа `reason: "no_api_key"`.
 
@@ -490,6 +498,12 @@ Client-компонент вкладки History (`view=history`).
 - Открывает `ModalShell` со списком блеклиста: картинка, название, чекбоксы, «Выбрать все».
 - Разблокировка уходит `DELETE /api/early-access/blacklist` и при успехе сразу закрывает окно.
 
+### `components/ManualPinsButton.tsx`
+Клиентская кнопка «Добавить вручную» в подвале `/settings` (справа от кнопки блеклиста).
+- Открывает `ModalShell` с полем ввода (appid или ссылка Steam), списком пинов (картинка, название, бейдж DLC, дата) и кнопкой удаления.
+- Список грузит `GET /api/manual-pins`; добавление отправляет `POST` и оптимистично дописывает вернувшуюся `entry` без перезагрузки; удаление — `DELETE` с фильтрацией списка.
+- Ошибки добавления мапятся по кодам `invalid_input | not_found | no_release_date | already_released | failed` на ключи `settings.manualPins.error.*`.
+
 ### `components/DayDropZone.tsx`
 Клиентская зона сброса для дня календаря.
 - Принимает `iso` даты и `lang`, оборачивает ячейку сетки.
@@ -509,7 +523,7 @@ Client-компонент вкладки History (`view=history`).
 ### `components/CalendarFeed.tsx`
 Server component with `import "server-only"`, core renderer для `/calendar` feed content.
 - Принимает `session`, `lang`, `view`, `side`, `year`, `month1`, `bgExperimental` и `tz`.
-- Данные загружает `loadCalendarFeedData(session, tz)` (`lib/calendar-feed-data.ts`): внутри `collectUpcoming`, `reconcileManualReleaseDates` (сверяет ручные даты со Steam и подменяет настоящей датой, если игра уже вышла) и `mergeManualReleaseDates`; Early Access не ждёт.
+- Данные загружает `loadCalendarFeedData(session, tz)` (`lib/calendar-feed-data.ts`): внутри `collectUpcoming`, `reconcileManualReleaseDates` (сверяет ручные даты со Steam и подменяет настоящей датой, если игра уже вышла), `mergeManualReleaseDates` и `mergeManualPinCards` (карточки ручных пинов); Early Access не ждёт.
 - Результат переводит в локальную таймзону через `shiftReleaseDatesToLocal(games, tz)`.
 - При `view === "history"` страница рендерит `HistoryView` вместо `CalendarFeed`; правый aside при этом не показывается.
 - Логирует `view`, `side`, `year`, `month1`, count games/warnings/wishlistPrivate.
@@ -788,6 +802,18 @@ Client component game card/modal renderer.
 ### `lib/manual-release-dates.ts`
 - Серверное хранилище ручных дат: `listManualReleaseDates`, `setManualReleaseDate`, `removeManualReleaseDate`, `reconcileManualReleaseDates`.
 - `reconcileManualReleaseDates` перед сборкой календаря сверяет ручные даты со Steam и, если игра уже вышла, заменяет дату настоящей и сохраняет её в базу.
+
+### `lib/manual-pins-core.ts`
+- Чистый слой ручных пинов календаря: SQL для таблицы `manual_calendar_pins` (PK `steam_id, appid`, `ON DELETE CASCADE`), `parseManualPinInput`, `buildManualPinGame`, `mergeManualPins`, `manualPinEntryFromDetails`.
+- `parseManualPinInput` принимает голый appid или ссылку `store.steampowered.com/app/<id>/...` (с query-параметрами), всё остальное отбраковывает.
+- `buildManualPinGame` строит карточку `UpcomingGame` из appdetails (имя, обложка, дата с `demotePlaceholder`, цена, тип, fullgame); `sources: ["library"]` — как у ручных EA-записей, union `GameSource` не расширяется.
+- `mergeManualPins` дописывает пины поверх собранного календаря: существующие appid пропускаются (версия пайплайна выигрывает), выпустившиеся и past-year отбрасываются; карточка живёт до ручного удаления пина.
+
+### `lib/manual-pins.ts`
+- Серверная часть ручных пинов: `listManualPins`, `listManualPinEntries`, `addManualPin`, `removeManualPin`, `mergeManualPinCards`.
+- Детали appdetails кэшируются на 24 часа по ключу `manualPinDetails:v1:<steamId>:<appid>` (как `lib/manual-game-details.ts`); при добавлении кэш прогревается, при удалении сбрасывается.
+- `mergeManualPinCards` вызывается последним шагом `collectCalendarFeed` (после `mergeManualReleaseDates`), вне SWR-кэша `upcoming:v8:`, поэтому добавление/удаление видно при следующей загрузке без инвалидации.
+- `addManualPin` валидирует ввод, existence, дату и то, что релиз ещё не прошёл; при успехе возвращает суммаризованную `entry` для UI.
 
 ### `lib/pagination.ts`
 - Небольшая сборка query-строки из произвольных параметров.

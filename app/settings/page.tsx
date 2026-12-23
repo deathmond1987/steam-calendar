@@ -22,6 +22,7 @@ import { saveSettings } from "@/app/actions/settings";
 import { createHomepageToken, revokeHomepageToken } from "@/app/actions/homepage-token";
 import { AccountStatsButton } from "@/components/AccountStatsButton";
 import { EarlyAccessBlacklistButton } from "@/components/EarlyAccessBlacklistButton";
+import { ManualPinsButton } from "@/components/ManualPinsButton";
 import { FlashParamCleanup } from "@/components/FlashParamCleanup";
 import { getThemePreference, type ThemePreference } from "@/lib/theme-mode";
 
@@ -500,6 +501,7 @@ export default async function SettingsPage({
 
       <div className="settings-footer">
         <EarlyAccessBlacklistButton lang={lang} />
+        <ManualPinsButton lang={lang} />
         <AccountStatsButton lang={lang} />
       </div>
     </section>

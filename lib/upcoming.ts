@@ -13,9 +13,11 @@ import type { WishlistResultStatus } from "./wishlist-core.ts";
 import { applyKnownWishlistDatesAfterDetails } from "./release-dates.ts";
 import {
   addOwnedCandidates,
+  addWishlistMemoryCandidates,
   applyAppDetails,
   applyReleaseFilters,
   buildUpcomingList,
+  dropNonDlcWishlistMemoryCandidates,
   emptyCandidateResult,
   initializeCandidatesFromWishlist,
   removeUnknownLibraryOnly,
@@ -24,6 +26,8 @@ import {
   type CandidateBuildResult,
   type ScratchGame,
 } from "./upcoming-candidates.ts";
+import { resolveWishlistMemoryCandidates } from "./wishlist-memory-core.ts";
+import { persistWishlistMemory, readWishlistMemorySnapshot } from "./wishlist-memory.ts";
 import { getEarlyAccessStatusBatch } from "./early-access-getitems";
 import { earlyAccessStoreCc } from "./early-access-core.ts";
 import { releaseTsMatchingDate } from "./early-access-getitems-core.ts";
@@ -127,10 +131,14 @@ async function collectUpcomingUncached(
   const ownedStart = Date.now();
   let wishlistItems = 0;
   let ownedCount = 0;
+  let wishlistMemoryItems: { appid: number; title?: string }[] = [];
+  // Started in parallel with the wishlist/owned fetches; resolved before injection.
+  const memoryPromise = readWishlistMemorySnapshot(session.steamId);
 
   const wishlistPromise = fetchWishlist(session.steamId, normalizedStoreCc)
     .then((wl) => {
       wishlistItems = wl.items.length;
+      wishlistMemoryItems = wl.items.map((item) => ({ appid: item.appid, title: item.title }));
       const fromWishlist = initializeCandidatesFromWishlist(wl, normalizedStoreCc);
       candidates = {
         ...candidates,
@@ -214,6 +222,39 @@ async function collectUpcomingUncached(
     apiKeyPresent: Boolean(session.apiKey),
   });
 
+  // Wishlist memory: apps seen in the wishlist before that are no longer
+  // there. GetOwnedGames never returns DLC, so purchased-but-unreleased DLC
+  // can only reach the calendar through this memory. Memory is updated and
+  // candidates injected only when the wishlist fetch is reliable
+  // (complete/empty); private or failed fetches keep the old snapshot.
+  const wishlistMemoryStatus = candidates.wishlistStatus;
+  if (wishlistMemoryStatus === "complete" || wishlistMemoryStatus === "empty") {
+    const memoryStart = Date.now();
+    const nowMs = Date.now();
+    const ownedAppids = new Set<number>((owned ?? []).map((g) => g.appid));
+    const wishlistAppids = new Set<number>(wishlistMemoryItems.map((item) => item.appid));
+    const memory = await memoryPromise;
+    await persistWishlistMemory(session.steamId, {
+      current: memory,
+      wishlistItems: wishlistMemoryItems,
+      ownedAppids,
+      nowMs,
+    });
+    const memoryCandidates = resolveWishlistMemoryCandidates(
+      memory,
+      wishlistAppids,
+      ownedAppids,
+      nowMs
+    );
+    const injected = addWishlistMemoryCandidates(candidates, memoryCandidates);
+    logDebug("upcoming.wishlistMemory", {
+      remembered: memory?.items.length ?? 0,
+      resolved: memoryCandidates.length,
+      injected,
+      ms: Date.now() - memoryStart,
+    });
+  }
+
   if (earlyDetailsPromise) {
     const earlyDetailsStart = Date.now();
     const earlyDetails = await earlyDetailsPromise;
@@ -258,6 +299,10 @@ async function collectUpcomingUncached(
   for (const [appid, detail] of fetchedDetails) {
     applyAppDetails(candidates.map, appid, detail, normalizedStoreCc);
   }
+  // Wishlist-memory candidates only earn a calendar slot when Steam confirms
+  // they are DLC (purchased-but-unreleased DLC is the sole case GetOwnedGames
+  // hides); games removed from the wishlist and unconfirmable data are dropped.
+  dropNonDlcWishlistMemoryCandidates(candidates.map, candidates.wishlistMemoryAppids);
 
   applyKnownWishlistDatesAfterDetails(candidates.map.values());
   applyReleaseFilters(candidates.map, today);

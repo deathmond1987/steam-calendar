@@ -135,6 +135,9 @@ Server-side helper для версии в шапке UI:
 ### `tools/verify/verify-calendar-session.ts`
 Diagnostic/verification script для проверки upcoming/calendar candidates и Steam appdetails flow с сессией/steam id; запускается через `npm run verify:calendar-session`.
 
+### `tools/admin/seed-wishlist-memory.ts`
+Админ-инструмент для снимка памяти вишлиста (`wishlistMemory:v1:<steamId>`): `list` показывает содержимое, `seed --appid <id> [--name <name>]` добавляет appid'ы, купленные ДО внедрения памяти (у таких пользователей снимок пуст, и DLC не появится сам). Пишет ту же строку `cache_entries`, что и приложение; безопасен при работающем приложении.
+
 ### Desktop scripts
 
 - `desktop/build.sh`: desktop build entry point for `linux`, `windows` and all supported desktop platforms; writes artifacts into `out/linux` and `out/windows`.
@@ -859,14 +862,16 @@ Client component game card/modal renderer.
 - Ручные записи календаря определяются по `dateSource: "manual"`: такие карточки можно снять с календаря кнопкой «×» или перетаскиванием вне сетки (`DELETE /api/release-date`).
 
 ### `lib/upcoming-candidates.ts`
-- Чистый конвейер кандидатов upcoming: wishlist + owned games + appdetails + filters.
-- Экспортирует лимиты `MAX_DETAIL_CANDIDATES = 250`, функции `initializeCandidatesFromWishlist`, `addOwnedCandidates`, `selectDetailCandidates`, `applyAppDetails`, `applyReleaseFilters`, `buildUpcomingList`, `toUpcomingResult`.
+- Чистый конвейер кандидатов upcoming: wishlist + owned games + wishlist memory + appdetails + filters.
+- Экспортирует лимиты `MAX_DETAIL_CANDIDATES = 250`, функции `initializeCandidatesFromWishlist`, `addOwnedCandidates`, `addWishlistMemoryCandidates`, `selectDetailCandidates`, `applyAppDetails`, `applyReleaseFilters`, `buildUpcomingList`, `toUpcomingResult`.
 - Wishlist-кандидаты доминируют по баллам; DLC/microtransaction и т.п. удаляются; library-only candidates с неизвестной датой удаляются.
+- `addWishlistMemoryCandidates` внедряет appid из памяти вишлиста (исчезнувшие из вишлиста, но не попавшие в `GetOwnedGames` — купленные нерелизные DLC) как library-кандидатов со score `WISHLIST_MEMORY_BASE_SCORE = 9500` (ниже wishlist/recent owned 10000+, выше old unplayed 8000); существующие записи map приоритетнее.
 
 ### `lib/upcoming.ts`
 - Server-side оркестратор агрегации wishlist + owned games + Steam appdetails в `UpcomingResult`.
 - Экспортирует `UpcomingResult` и `collectUpcoming(session)`.
 - Использует `aggregate-cache.ts`, `cache-store.ts`, `steam.ts`, `wishlist.ts`, `upcoming-candidates.ts`; transient warning TTL равен 30 секундам.
+- Память вишлиста: при статусе вишлиста `complete`/`empty` снимок читается параллельно с fetch'ами, после owned-фазы мержится/прунится (`persistWishlistMemory`) и исчезнувшие appid вне текущего вишлиста и owned внедряются кандидатами (`addWishlistMemoryCandidates`) до `selectDetailCandidates`; private/unknown-статус не трогает снимок.
 
 ### `lib/wishlist-core.ts`
 - Чистые парсеры Steam wishlist: JSON API, protobuf и SSR HTML-страницы.
@@ -884,6 +889,15 @@ Client component game card/modal renderer.
 - Экспортирует `fetchWishlist(steamId, storeCc?, options?)` и cache-only `readCachedWishlist(steamId, storeCc?)`.
 - Сначала пробует JSON API, затем protobuf; при необходимости может читать HTML-страницу; кэшируются только уверенные результаты, `refresh: true` пропускает чтение кэша.
 - `stale`-запись (past soft TTL) отдаётся как есть и запускает один дедуплицированный фоновый refresh (`refreshWishlistInBackground`), чтобы следующий рендер получил свежие цены без задержки.
+
+### `lib/wishlist-memory-core.ts`
+- Чистая логика «памяти вишлиста»: per-user снимок appid, которые ранее были в вишлисте. Нужен, потому что `GetOwnedGames` структурно не возвращает DLC, а купленный нерелизный DLC исчезает из вишлиста — единственный серверный способ оставить его в календаре.
+- Экспортирует `WISHLIST_MEMORY_CACHE_PREFIX = "wishlistMemory:v1:"`, `WISHLIST_MEMORY_CACHE_TTL_MS` (365 дней, hard TTL строки кэша), `WISHLIST_MEMORY_RETENTION_DAYS = 90`, функции `wishlistMemoryCacheKey`, `buildWishlistMemorySnapshot` (возвращает объект снимка, не JSON-строку: сериализацией в БД занимается cache-store, предварительный `JSON.stringify` привёл бы к двойному кодированию), `parseWishlistMemorySnapshot`, `recordWishlistMemoryAppids` (merge-only, обновляет `seenAt`/`name`), `pruneWishlistMemorySnapshot` (удаляет owned и записи старше retention; записи текущего вишлиста хранит намеренно), `resolveWishlistMemoryCandidates` (исключает текущий вишлист, owned и устаревшие).
+- Снимок: `{v: 1, updatedAt, items: [{appid, name?, seenAt}]}`; парсер отбрасывает повреждённые данные и чужие версии.
+
+### `lib/wishlist-memory.ts`
+- `server-only` обёртка памяти вишлиста поверх `cacheGet`/`cacheSet` (`cache-store.ts`).
+- Экспортирует `readWishlistMemorySnapshot(steamId)` (undefined при отсутствии/повреждении, ошибки логируются и не ломают календарь) и `persistWishlistMemory(steamId, {current, wishlistItems, ownedAppids, nowMs})` (merge + prune + запись; пропуск записи, если ничего не изменилось).
 
 ### `lib/wishlist-total.ts`
 - Доменные утилиты формирования карточных полей и расчёта суммы вишлиста.
@@ -995,6 +1009,15 @@ Client component game card/modal renderer.
 ### `tests/upcoming-candidates.test.ts`
 - Проверяет конвейер upcoming-кандидатов: wishlist, owned games, appdetails, filters.
 - Проверяет DLC filters, recent owned scoring, `MAX_DETAIL_CANDIDATES`, regional `storeCc`, `priceCc` normalization и appdetails `null`.
+- Проверяет внедрение памяти вишлиста: library-source, score 9500, приоритет существующих записей, выживание купленного нерелизного DLC через filters и его уход после релиза, удаление кандидата без подтверждённых appdetails-данных.
+
+### `tests/wishlist-memory-core.test.ts`
+- Проверяет чистое ядро памяти вишлиста: merge (`recordWishlistMemoryAppids`), исключение текущего вишлиста/owned/устаревших в `resolveWishlistMemoryCandidates`, prune купленных и устаревших, билд снимка (`buildWishlistMemorySnapshot` — объект + round-trip через parse), валидацию повреждённых снимков и полный цикл «DLC куплен → исчез из вишлиста → остаётся кандидатом».
+
+### `tests/wishlist-memory-pipeline.test.ts`
+- End-to-end проверка полного конвейера `collectUpcoming` на изолированном SQLite-кэше (`isolated-steam-cache.ts`) с мок-фетчем Steam.
+- Сценарий 1: купленный нерелизный DLC (в вишлисте и `GetOwnedGames` отсутствует) доходит до финального календаря через память вишлиста — `sources: ["library"]`, `steamType: "dlc"`, дата и header из appdetails; обычный вишлист-кандидат не затронут; снимок памяти сохраняется.
+- Сценарий 2: игра, просто удалённая из вишлиста (не купленная), не возвращается в календарь из памяти — DLC-only guard отбрасывает её.
 
 ### `tests/wishlist-cache.test.ts`
 - Проверяет wishlist cache key и store cc hash.

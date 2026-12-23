@@ -2,6 +2,7 @@ import type { SteamPriceOverview, UpcomingGame } from "./types";
 import { isValidAppid, parseAppid, steamAppUrl } from "./steam-app.ts";
 import { normalizeSteamStoreCc } from "./store-cc.ts";
 import { wishlistResultStatus, type WishlistResultStatus } from "./wishlist-core.ts";
+import type { WishlistMemoryCandidate } from "./wishlist-memory-core.ts";
 import {
   applyKnownWishlistDate,
   applySteamDateInfo,
@@ -86,6 +87,8 @@ export interface CandidateBuildResult {
   map: Map<number, ScratchGame>;
   candidateScores: Map<number, number>;
   prefetchedAppDetails: Map<number, AppDetailsLike | null>;
+  /** Appids injected from wishlist memory; only confirmed-DLC ones survive post-details filtering. */
+  wishlistMemoryAppids: Set<number>;
   warnings: string[];
   libraryAvailable: boolean;
   wishlistPrivate: boolean;
@@ -213,6 +216,7 @@ export function emptyCandidateResult(): CandidateBuildResult {
     map: new Map<number, ScratchGame>(),
     candidateScores: new Map<number, number>(),
     prefetchedAppDetails: new Map<number, AppDetailsLike | null>(),
+    wishlistMemoryAppids: new Set<number>(),
     warnings: [],
     libraryAvailable: false,
     wishlistPrivate: false,
@@ -363,6 +367,78 @@ export function scoreOwnedCandidate(g: OwnedGameLike, nowMs: number): number {
   }
 
   return score;
+}
+
+/**
+ * Score for wishlist-memory candidates (apps seen in the wishlist before that
+ * are no longer there — purchased-but-unreleased DLC is the main case).
+ * Sits below active wishlist entries (10000) and recent owned games
+ * (10000/11000) but above old unplayed owned games (8000), so the entries
+ * survive MAX_DETAIL_CANDIDATES truncation in typical libraries.
+ */
+export const WISHLIST_MEMORY_BASE_SCORE = 9500;
+
+/**
+ * Inject remembered wishlist apps that vanished from the fresh wishlist and are
+ * not reported as owned (GetOwnedGames never returns DLC, so purchased DLC can
+ * only reach the calendar through memory). Existing map entries win: the
+ * wishlist and owned paths are authoritative. Injected as library-sourced so
+ * the UI treats them as owned content (price hidden).
+ *
+ * Only DLC is worth remembering: purchased-but-unreleased GAMES do show up in
+ * GetOwnedGames and are handled by the owned pipeline, while a game merely
+ * REMOVED from the wishlist must not reappear. So injected appids are tracked
+ * in result.wishlistMemoryAppids and dropNonDlcWishlistMemoryCandidates keeps
+ * only the ones appdetails later confirms as type "dlc".
+ * Returns the number of injected candidates.
+ */
+export function addWishlistMemoryCandidates(
+  result: CandidateBuildResult,
+  candidates: WishlistMemoryCandidate[],
+  score = WISHLIST_MEMORY_BASE_SCORE
+): number {
+  let added = 0;
+  for (const candidate of candidates) {
+    const appid = parseAppid(candidate.appid);
+    if (appid === undefined) continue;
+    if (!isValidAppid(appid)) continue;
+    if (result.map.has(appid)) continue;
+    result.map.set(appid, {
+      appid,
+      name: candidate.name || `App ${appid}`,
+      sources: ["library"],
+      releaseDate: null,
+      dateSource: "unknown",
+      steamUrl: steamAppUrl(appid),
+    });
+    setScore(result.candidateScores, appid, score);
+    result.wishlistMemoryAppids.add(appid);
+    added += 1;
+  }
+  return added;
+}
+
+/**
+ * Post-appdetails filter for wishlist-memory candidates: keep only the ones
+ * confirmed as DLC. A memory candidate whose appdetails failed (no type yet)
+ * or confirmed a non-DLC type is removed — it is either a game the user
+ * removed from the wishlist (must not reappear) or unconfirmable data.
+ * Confirmed DLC is left to applyReleaseFilters, which drops it once released.
+ */
+export function dropNonDlcWishlistMemoryCandidates(
+  map: Map<number, ScratchGame>,
+  wishlistMemoryAppids: Set<number>
+): number {
+  let dropped = 0;
+  for (const appid of wishlistMemoryAppids) {
+    const game = map.get(appid);
+    if (!game) continue;
+    if (game.steamType !== "dlc") {
+      map.delete(appid);
+      dropped += 1;
+    }
+  }
+  return dropped;
 }
 
 export function selectDetailCandidates(

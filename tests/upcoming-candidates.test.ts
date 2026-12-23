@@ -2,15 +2,18 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addOwnedCandidates,
+  addWishlistMemoryCandidates,
   applyAppDetails,
   applyReleaseFilters,
   buildUpcomingList,
+  dropNonDlcWishlistMemoryCandidates,
   initializeCandidatesFromWishlist,
   MAX_DETAIL_CANDIDATES,
   needsAppDetails,
   removeUnknownLibraryOnly,
   selectDetailCandidates,
   SMALL_LIBRARY_BASE_SCORE,
+  WISHLIST_MEMORY_BASE_SCORE,
   type ScratchGame,
 } from "../lib/upcoming-candidates.ts";
 
@@ -492,4 +495,156 @@ test("regional storeCc does not reselect prefetched candidates that already have
 
   assert.equal(result.map.get(1)?.priceCc, "de");
   assert.equal(selectDetailCandidates(result, "2026-11-03", "DE").includes(1), false);
+});
+
+test("wishlist memory candidates are injected as library-sourced and selected for appdetails", () => {
+  const today = "2026-12-23";
+  const result = initializeCandidatesFromWishlist({
+    items: [],
+    private: false,
+    totalKnown: 0,
+    details: [],
+  });
+
+  const added = addWishlistMemoryCandidates(result, [
+    { appid: 5857750, name: "Resident Evil Requiem - Echoes of Spencer" },
+    { appid: 1111111 },
+  ]);
+
+  assert.equal(added, 2);
+  const dlc = result.map.get(5857750);
+  assert.ok(dlc);
+  assert.equal(dlc.name, "Resident Evil Requiem - Echoes of Spencer");
+  assert.deepEqual(dlc.sources, ["library"]);
+  assert.equal(dlc.releaseDate, null);
+  assert.equal(dlc.dateSource, "unknown");
+  assert.equal(result.candidateScores.get(5857750), WISHLIST_MEMORY_BASE_SCORE);
+  assert.equal(result.map.get(1111111)?.name, "App 1111111");
+  // Оба appid отмечены как memory-кандидаты для последующего DLC-фильтра.
+  assert.deepEqual([...result.wishlistMemoryAppids].sort(), [1111111, 5857750]);
+  assert.ok(selectDetailCandidates(result, today).includes(5857750));
+  assert.ok(needsAppDetails(dlc, today));
+});
+
+test("wishlist memory injection does not override wishlist or owned candidates", () => {
+  const result = initializeCandidatesFromWishlist({
+    items: [{ appid: 100, title: "In wishlist" }],
+    private: false,
+    totalKnown: 1,
+    details: [],
+  });
+  addOwnedCandidates(
+    result,
+    [
+      {
+        appid: 200,
+        name: "Owned game",
+        playtime_forever: 0,
+        time_created: Math.floor(Date.now() / 1000),
+      },
+    ],
+    Date.now()
+  );
+
+  const added = addWishlistMemoryCandidates(result, [
+    { appid: 100, name: "Stale memory name" },
+    { appid: 200, name: "Stale memory name 2" },
+    { appid: 300, name: "Fresh memory" },
+  ]);
+
+  assert.equal(added, 1);
+  assert.equal(result.map.get(100)?.name, "In wishlist");
+  assert.equal(result.map.get(200)?.name, "Owned game");
+  assert.equal(result.map.get(300)?.name, "Fresh memory");
+  assert.equal(result.candidateScores.get(100), 10000);
+});
+
+test("purchased unreleased DLC survives filters via memory injection and exits after release", () => {
+  const today = "2026-12-23";
+  const result = initializeCandidatesFromWishlist({
+    items: [],
+    private: false,
+    totalKnown: 0,
+    details: [],
+  });
+
+  addWishlistMemoryCandidates(result, [
+    { appid: 5857750, name: "Resident Evil Requiem - Echoes of Spencer" },
+  ]);
+
+  // appdetails подтверждает DLC-тип и будущую дату релиза.
+  applyAppDetails(result.map, 5857750, {
+    name: "Resident Evil Requiem - Echoes of Spencer",
+    type: "dlc",
+    header_image: "https://example.invalid/dlc.jpg",
+    release_date: { date: "Mar 19, 2027", coming_soon: true },
+  });
+
+  // Как в пайплайне: memory-кандидат выживает только при подтверждённом DLC.
+  dropNonDlcWishlistMemoryCandidates(result.map, result.wishlistMemoryAppids);
+  applyReleaseFilters(result.map, today);
+  removeUnknownLibraryOnly(result.map);
+
+  const dlc = result.map.get(5857750);
+  assert.ok(dlc, "purchased unreleased DLC must stay in the calendar");
+  assert.equal(dlc.releaseDate, "2027-03-19");
+  assert.equal(dlc.dateSource, "steam");
+  assert.equal(dlc.steamType, "dlc");
+
+  // После релиза DLC выпущен и уходит из календаря.
+  const afterReleaseToday = "2027-03-20";
+  applyReleaseFilters(result.map, afterReleaseToday);
+  assert.equal(result.map.has(5857750), false);
+});
+
+test("memory candidate confirmed as non-DLC game is dropped (removed-from-wishlist guard)", () => {
+  const today = "2026-12-23";
+  const result = initializeCandidatesFromWishlist({
+    items: [],
+    private: false,
+    totalKnown: 0,
+    details: [],
+  });
+
+  addWishlistMemoryCandidates(result, [{ appid: 500, name: "Removed unreleased game" }]);
+  // appdetails подтверждает тип "game" с будущей датой: пользователь удалил её
+  // из вишлиста, поэтому память не имеет права возвращать её в календарь.
+  applyAppDetails(result.map, 500, {
+    name: "Removed unreleased game",
+    type: "game",
+    header_image: "https://example.invalid/game.jpg",
+    release_date: { date: "Jun 1, 2027", coming_soon: true },
+  });
+
+  const dropped = dropNonDlcWishlistMemoryCandidates(result.map, result.wishlistMemoryAppids);
+  assert.equal(dropped, 1);
+  assert.equal(result.map.has(500), false);
+
+  // Сам будущий кандидат прошёл бы applyReleaseFilters, но память его не вернула.
+  applyReleaseFilters(result.map, today);
+  assert.equal(result.map.has(500), false);
+});
+
+test("memory candidate without confirmed data is dropped and removed as unknown library-only", () => {
+  const today = "2026-12-23";
+  const result = initializeCandidatesFromWishlist({
+    items: [],
+    private: false,
+    totalKnown: 0,
+    details: [],
+  });
+
+  addWishlistMemoryCandidates(result, [{ appid: 400, name: "Removed from wishlist" }]);
+  // appdetails не пришёл (null) — тип и дата неизвестны.
+  applyAppDetails(result.map, 400, null);
+
+  // Без подтверждённого DLC-типа memory-кандидат удаляется (независимо от даты).
+  const dropped = dropNonDlcWishlistMemoryCandidates(result.map, result.wishlistMemoryAppids);
+  assert.equal(dropped, 1);
+  assert.equal(result.map.has(400), false);
+
+  applyReleaseFilters(result.map, today);
+  removeUnknownLibraryOnly(result.map);
+
+  assert.equal(result.map.has(400), false);
 });
